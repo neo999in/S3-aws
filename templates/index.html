@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>S3 User Folder Dashboard (Flask + IAM Roles)</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background-color: #0f172a;
+        color: #e2e8f0;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      .container {
+        max-width: 920px;
+        margin: 2.5rem auto;
+        padding: 0 1.25rem;
+      }
+      .header {
+        margin-bottom: 1.5rem;
+      }
+      .header h1 {
+        margin: 0 0 0.35rem;
+        font-size: 1.6rem;
+      }
+      .header p {
+        margin: 0;
+        color: #94a3b8;
+        font-size: 0.95rem;
+      }
+      .card {
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 10px;
+        padding: 1.25rem;
+        margin-bottom: 1.25rem;
+      }
+      .card-title {
+        margin: 0 0 0.9rem;
+        font-size: 1.05rem;
+        color: #f8fafc;
+      }
+      .row {
+        display: flex;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .profile-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 0.75rem;
+      }
+      .profile-card {
+        text-align: left;
+        padding: 0.85rem;
+        border-radius: 8px;
+        border: 1px solid #475569;
+        background: #0f172a;
+        color: #cbd5e1;
+        cursor: pointer;
+        transition: border-color 0.15s, background 0.15s;
+      }
+      .profile-card.active {
+        border-color: #38bdf8;
+        background: #172554;
+        color: #ffffff;
+      }
+      .profile-name {
+        font-weight: 700;
+        font-size: 0.95rem;
+        margin-bottom: 0.25rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .profile-desc {
+        font-size: 0.8rem;
+        color: #94a3b8;
+      }
+      .badge {
+        font-size: 0.7rem;
+        padding: 0.15rem 0.45rem;
+        border-radius: 999px;
+        font-weight: 600;
+      }
+      .badge-ok {
+        background: #064e3b;
+        color: #6ee7b7;
+      }
+      .badge-warn {
+        background: #78350f;
+        color: #fcd34d;
+      }
+      .input,
+      .select {
+        flex: 1;
+        min-width: 180px;
+        padding: 0.6rem 0.85rem;
+        border-radius: 6px;
+        border: 1px solid #475569;
+        background: #0f172a;
+        color: #f8fafc;
+        font-size: 0.95rem;
+      }
+      .select-compact {
+        flex: 0 1 170px;
+        min-width: 140px;
+      }
+      .button {
+        padding: 0.55rem 1rem;
+        border-radius: 6px;
+        border: none;
+        background: #3b82f6;
+        color: #ffffff;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .button-secondary {
+        background: #334155;
+        color: #f8fafc;
+      }
+      .button-danger {
+        background: #b91c1c;
+        color: #ffffff;
+      }
+      .button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .user-list {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .user-chip {
+        padding: 0.45rem 0.85rem;
+        border-radius: 999px;
+        border: 1px solid #475569;
+        background: #0f172a;
+        color: #cbd5e1;
+        cursor: pointer;
+        font-size: 0.9rem;
+      }
+      .user-chip.active {
+        background: #2563eb;
+        border-color: #3b82f6;
+        color: #ffffff;
+        font-weight: 600;
+      }
+      .prefix-badge {
+        display: inline-block;
+        font-family: monospace;
+        background: #0f172a;
+        border: 1px solid #334155;
+        padding: 0.25rem 0.6rem;
+        border-radius: 5px;
+        color: #38bdf8;
+        font-size: 0.85rem;
+        margin-bottom: 1rem;
+      }
+      .table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 1rem;
+        font-size: 0.9rem;
+      }
+      .table th,
+      .table td {
+        text-align: left;
+        padding: 0.65rem 0.5rem;
+        border-bottom: 1px solid #334155;
+      }
+      .table th {
+        color: #94a3b8;
+        font-weight: 600;
+      }
+      .actions-cell {
+        display: flex;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+      }
+      .url-box {
+        margin-top: 1rem;
+        padding: 1rem;
+        border-radius: 8px;
+        background: #0f172a;
+        border: 1px solid #334155;
+      }
+      .url-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.75rem;
+      }
+      .url-meta {
+        font-size: 0.88rem;
+        color: #cbd5e1;
+      }
+      .timer-badge {
+        display: inline-block;
+        padding: 0.2rem 0.6rem;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        background: #0c4a6e;
+        color: #7dd3fc;
+      }
+      .timer-badge.expired {
+        background: #7f1d1d;
+        color: #fca5a5;
+      }
+      .url-input {
+        width: 100%;
+        padding: 0.6rem 0.75rem;
+        border-radius: 6px;
+        border: 1px solid #334155;
+        background: #1e293b;
+        color: #38bdf8;
+        font-family: monospace;
+        font-size: 0.82rem;
+        margin-bottom: 0.75rem;
+      }
+      .status {
+        padding: 0.75rem 1rem;
+        border-radius: 6px;
+        background: #0f172a;
+        border-left: 3px solid #38bdf8;
+        margin-bottom: 1rem;
+        font-size: 0.9rem;
+        word-break: break-word;
+      }
+      .status.error {
+        border-left-color: #ef4444;
+        color: #fca5a5;
+      }
+      .muted {
+        color: #94a3b8;
+        margin: 0;
+      }
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <h1>S3 User Folder Dashboard</h1>
+        <p>Switch between Default (Read &amp; Modify), Read-Only, and No-Access IAM users to test live AWS S3 permissions.</p>
+      </div>
+
+      <!-- 0. Active IAM User Switcher -->
+      <div class="card">
+        <h2 class="card-title">Active AWS IAM User</h2>
+        <div id="profileGrid" class="profile-grid"></div>
+      </div>
+
+      <div id="statusBox" class="status hidden"></div>
+
+      <!-- 1. Create User & S3 Folder -->
+      <div class="card">
+        <h2 class="card-title">1. Create User &amp; S3 Folder (Requires PutObject)</h2>
+        <form id="createUserForm" class="row">
+          <input
+            id="newUserInput"
+            class="input"
+            type="text"
+            placeholder="Enter username (e.g., rahul or user-101)"
+            required
+          />
+          <button id="createUserBtn" class="button" type="submit">Create User Folder</button>
+        </form>
+      </div>
+
+      <!-- 2. Select User Folder -->
+      <div class="card">
+        <h2 class="card-title">2. Select User Folder (Requires ListBucket)</h2>
+        <div id="userList" class="user-list"></div>
+        <p id="noUsersText" class="muted">No user folders loaded yet.</p>
+      </div>
+
+      <!-- 3. Files for Active User -->
+      <div id="filesCard" class="card hidden">
+        <h2 id="filesTitle" class="card-title">3. Files</h2>
+        <div id="prefixBadge" class="prefix-badge"></div>
+
+        <form id="uploadForm" class="row">
+          <input id="fileInput" class="input" type="file" required />
+          <button id="uploadBtn" class="button" type="submit">Upload to User Folder</button>
+        </form>
+
+        <p id="emptyFilesText" class="muted" style="margin-top: 1rem;">
+          This user's S3 folder is currently empty.
+        </p>
+
+        <table id="filesTable" class="table hidden">
+          <thead>
+            <tr>
+              <th>File Name</th>
+              <th>Size</th>
+              <th>Last Modified</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="filesTableBody"></tbody>
+        </table>
+      </div>
+
+      <!-- 4. Pre-Signed URL Generator -->
+      <div id="presignedCard" class="card hidden">
+        <h2 class="card-title">4. Create Pre-Signed URL (Requires GetObject)</h2>
+        <p id="noUrlFilesText" class="muted">
+          Upload a file above to generate a temporary pre-signed URL.
+        </p>
+
+        <div id="urlControls" class="row hidden">
+          <select id="urlFileSelect" class="select"></select>
+
+          <select id="expirySelect" class="select select-compact">
+            <option value="30" selected>Expires in 30 sec</option>
+            <option value="60">Expires in 1 min</option>
+            <option value="300">Expires in 5 min</option>
+            <option value="900">Expires in 15 min</option>
+          </select>
+
+          <select id="modeSelect" class="select select-compact">
+            <option value="preview" selected>Preview in browser</option>
+            <option value="download">Force download</option>
+          </select>
+
+          <button id="createUrlBtn" class="button" type="button">Create URL</button>
+        </div>
+
+        <div id="urlResultBox" class="url-box hidden">
+          <div class="url-header">
+            <span id="urlMeta" class="url-meta"></span>
+            <span id="timerBadge" class="timer-badge"></span>
+          </div>
+
+          <input id="urlOutput" class="url-input" type="text" readonly />
+
+          <div class="row">
+            <button id="copyUrlBtn" class="button" type="button">Copy URL</button>
+            <button id="openUrlBtn" class="button button-secondary" type="button">Open Link</button>
+            <button id="regenUrlBtn" class="button button-secondary hidden" type="button">
+              Regenerate
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const state = {
+        profiles: [],
+        activeProfile: "default",
+        users: [],
+        activeUser: "",
+        files: [],
+        presigned: null,
+        countdownTimer: null,
+      };
+
+      const el = {
+        profileGrid: document.getElementById("profileGrid"),
+        statusBox: document.getElementById("statusBox"),
+        createUserForm: document.getElementById("createUserForm"),
+        newUserInput: document.getElementById("newUserInput"),
+        userList: document.getElementById("userList"),
+        noUsersText: document.getElementById("noUsersText"),
+        filesCard: document.getElementById("filesCard"),
+        filesTitle: document.getElementById("filesTitle"),
+        prefixBadge: document.getElementById("prefixBadge"),
+        uploadForm: document.getElementById("uploadForm"),
+        fileInput: document.getElementById("fileInput"),
+        emptyFilesText: document.getElementById("emptyFilesText"),
+        filesTable: document.getElementById("filesTable"),
+        filesTableBody: document.getElementById("filesTableBody"),
+        presignedCard: document.getElementById("presignedCard"),
+        noUrlFilesText: document.getElementById("noUrlFilesText"),
+        urlControls: document.getElementById("urlControls"),
+        urlFileSelect: document.getElementById("urlFileSelect"),
+        expirySelect: document.getElementById("expirySelect"),
+        modeSelect: document.getElementById("modeSelect"),
+        createUrlBtn: document.getElementById("createUrlBtn"),
+        urlResultBox: document.getElementById("urlResultBox"),
+        urlMeta: document.getElementById("urlMeta"),
+        timerBadge: document.getElementById("timerBadge"),
+        urlOutput: document.getElementById("urlOutput"),
+        copyUrlBtn: document.getElementById("copyUrlBtn"),
+        openUrlBtn: document.getElementById("openUrlBtn"),
+        regenUrlBtn: document.getElementById("regenUrlBtn"),
+      };
+
+      function apiFetch(url, options = {}) {
+        const headers = new Headers(options.headers || {});
+        headers.set("X-IAM-Profile", state.activeProfile);
+        return fetch(url, { ...options, headers });
+      }
+
+      function setStatus(message, isError = false) {
+        if (!message) {
+          el.statusBox.classList.add("hidden");
+          return;
+        }
+        el.statusBox.textContent = message;
+        el.statusBox.classList.remove("hidden");
+        el.statusBox.classList.toggle("error", isError);
+      }
+
+      function clearPresigned() {
+        state.presigned = null;
+        if (state.countdownTimer) {
+          clearInterval(state.countdownTimer);
+          state.countdownTimer = null;
+        }
+        el.urlResultBox.classList.add("hidden");
+      }
+
+      function renderProfiles() {
+        el.profileGrid.innerHTML = "";
+        state.profiles.forEach((p) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `profile-card ${state.activeProfile === p.id ? "active" : ""}`;
+
+          const badgeClass = p.configured ? "badge-ok" : "badge-warn";
+          const badgeText = p.configured ? "Configured" : "Set in .env";
+
+          btn.innerHTML = `
+            <div class="profile-name">
+              <span>${p.label}</span>
+              <span class="badge ${badgeClass}">${badgeText}</span>
+            </div>
+            <div class="profile-desc">${p.permissions}</div>
+          `;
+
+          btn.addEventListener("click", () => switchProfile(p.id));
+          el.profileGrid.appendChild(btn);
+        });
+      }
+
+      async function loadProfiles() {
+        try {
+          const res = await fetch("/api/iam-profiles");
+          const data = await res.json();
+          state.profiles = data.profiles || [];
+          renderProfiles();
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      }
+
+      async function switchProfile(profileId) {
+        state.activeProfile = profileId;
+        clearPresigned();
+        renderProfiles();
+        const selected = state.profiles.find((p) => p.id === profileId);
+        setStatus(`Switched active IAM user to "${selected?.label || profileId}". Refreshing S3...`);
+        await loadUsers();
+      }
+
+      function renderUsers() {
+        el.userList.innerHTML = "";
+        el.noUsersText.classList.toggle("hidden", state.users.length > 0);
+
+        state.users.forEach((user) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = `${user}/`;
+          btn.className = `user-chip ${state.activeUser === user ? "active" : ""}`;
+          btn.addEventListener("click", () => selectUser(user));
+          el.userList.appendChild(btn);
+        });
+      }
+
+      function renderFiles() {
+        const hasUser = Boolean(state.activeUser);
+        el.filesCard.classList.toggle("hidden", !hasUser);
+        el.presignedCard.classList.toggle("hidden", !hasUser);
+        if (!hasUser) return;
+
+        el.filesTitle.textContent = `3. Files for "${state.activeUser}"`;
+        el.prefixBadge.textContent = `S3 Prefix: users/${state.activeUser}/`;
+
+        const hasFiles = state.files.length > 0;
+        el.emptyFilesText.classList.toggle("hidden", hasFiles);
+        el.filesTable.classList.toggle("hidden", !hasFiles);
+        el.noUrlFilesText.classList.toggle("hidden", hasFiles);
+        el.urlControls.classList.toggle("hidden", !hasFiles);
+
+        el.filesTableBody.innerHTML = "";
+        const previousSelection = el.urlFileSelect.value;
+        el.urlFileSelect.innerHTML = "";
+
+        state.files.forEach((file) => {
+          const tr = document.createElement("tr");
+
+          const nameTd = document.createElement("td");
+          nameTd.textContent = file.name;
+
+          const sizeTd = document.createElement("td");
+          sizeTd.textContent = `${(file.size / 1024).toFixed(1)} KB`;
+
+          const modTd = document.createElement("td");
+          modTd.textContent = new Date(file.lastModified).toLocaleString();
+
+          const actionTd = document.createElement("td");
+          actionTd.className = "actions-cell";
+
+          const urlBtn = document.createElement("button");
+          urlBtn.type = "button";
+          urlBtn.className = "button";
+          urlBtn.textContent = "Pre-Signed URL";
+          urlBtn.addEventListener("click", () => createPresignedUrl(file.name));
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "button button-danger";
+          delBtn.textContent = "Delete";
+          delBtn.addEventListener("click", () => deleteFile(file.name));
+
+          actionTd.append(urlBtn, delBtn);
+          tr.append(nameTd, sizeTd, modTd, actionTd);
+          el.filesTableBody.appendChild(tr);
+
+          const opt = document.createElement("option");
+          opt.value = file.name;
+          opt.textContent = file.name;
+          el.urlFileSelect.appendChild(opt);
+        });
+
+        if (state.files.some((f) => f.name === previousSelection)) {
+          el.urlFileSelect.value = previousSelection;
+        }
+      }
+
+      function updateCountdown() {
+        if (!state.presigned) return;
+        const remaining = Math.max(0, Math.ceil((state.presigned.expiresAt - Date.now()) / 1000));
+        const expired = remaining === 0;
+
+        el.timerBadge.textContent = expired ? "Expired" : `Expires in ${remaining}s`;
+        el.timerBadge.classList.toggle("expired", expired);
+        el.copyUrlBtn.disabled = expired;
+        el.openUrlBtn.disabled = expired;
+        el.regenUrlBtn.classList.toggle("hidden", !expired);
+        el.regenUrlBtn.textContent = `Regenerate (${el.expirySelect.value}s)`;
+      }
+
+      async function loadUsers(selectAfter = null) {
+        try {
+          const res = await apiFetch("/api/users");
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Failed to load users");
+
+          state.users = data.users;
+          if (selectAfter) {
+            await selectUser(selectAfter);
+          } else if (state.activeUser && state.users.includes(state.activeUser)) {
+            await selectUser(state.activeUser);
+          } else if (state.users.length > 0) {
+            await selectUser(state.users[0]);
+          } else {
+            state.activeUser = "";
+            state.files = [];
+            renderUsers();
+            renderFiles();
+          }
+        } catch (err) {
+          state.users = [];
+          state.activeUser = "";
+          state.files = [];
+          renderUsers();
+          renderFiles();
+          setStatus(err.message, true);
+        }
+      }
+
+      async function selectUser(userId) {
+        state.activeUser = userId;
+        clearPresigned();
+        renderUsers();
+        await loadUserFiles(userId);
+      }
+
+      async function loadUserFiles(userId) {
+        try {
+          const res = await apiFetch(`/api/users/${encodeURIComponent(userId)}/files`);
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Failed to load files");
+          state.files = data.files;
+          renderFiles();
+        } catch (err) {
+          state.files = [];
+          renderFiles();
+          setStatus(err.message, true);
+        }
+      }
+
+      async function deleteFile(fileName) {
+        if (!state.activeUser || !fileName) return;
+        setStatus(`Deleting "${fileName}" as ${state.activeProfile}...`);
+        try {
+          const params = new URLSearchParams({ file: fileName });
+          const res = await apiFetch(
+            `/api/users/${encodeURIComponent(state.activeUser)}/files?${params.toString()}`,
+            { method: "DELETE" }
+          );
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Delete failed");
+
+          clearPresigned();
+          setStatus(`Deleted "${data.fileName}" from ${data.deleted}.`);
+          await loadUserFiles(state.activeUser);
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      }
+
+      async function createPresignedUrl(targetFileName) {
+        if (!state.activeUser || !targetFileName) return;
+        const expiresIn = el.expirySelect.value;
+        const mode = el.modeSelect.value;
+        el.urlFileSelect.value = targetFileName;
+
+        setStatus(`Creating ${expiresIn}s pre-signed URL for "${targetFileName}"...`);
+        try {
+          const params = new URLSearchParams({ file: targetFileName, expiresIn, mode });
+          const res = await apiFetch(
+            `/api/users/${encodeURIComponent(state.activeUser)}/download-url?${params.toString()}`
+          );
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Failed to create pre-signed URL");
+
+          clearPresigned();
+          state.presigned = {
+            url: data.downloadUrl,
+            fileName: data.fileName,
+            mode: data.mode,
+            expiresAt: Date.now() + data.expiresInSeconds * 1000,
+          };
+
+          el.urlMeta.textContent = `${data.fileName} (${data.mode})`;
+          el.urlOutput.value = data.downloadUrl;
+          el.copyUrlBtn.textContent = "Copy URL";
+          el.urlResultBox.classList.remove("hidden");
+
+          updateCountdown();
+          state.countdownTimer = setInterval(updateCountdown, 500);
+
+          setStatus(`Created ${data.expiresInSeconds}-second pre-signed URL for "${data.fileName}".`);
+        } catch (err) {
+          clearPresigned();
+          setStatus(err.message, true);
+        }
+      }
+
+      el.createUserForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const userId = el.newUserInput.value.trim();
+        if (!userId) return;
+
+        setStatus(`Creating folder for "${userId}"...`);
+        try {
+          const res = await apiFetch("/api/users", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ userId }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Could not create user folder");
+
+          el.newUserInput.value = "";
+          setStatus(`Created user "${data.userId}" and S3 folder "${data.folderKey}".`);
+          await loadUsers(data.userId);
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      });
+
+      el.uploadForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const file = el.fileInput.files?.[0];
+        if (!state.activeUser || !file) return;
+
+        setStatus(`Uploading "${file.name}" to users/${state.activeUser}/...`);
+        try {
+          const formData = new FormData();
+          formData.append("file", file);
+
+          const res = await apiFetch(`/api/users/${encodeURIComponent(state.activeUser)}/upload`, {
+            method: "POST",
+            body: formData,
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Upload failed");
+
+          el.uploadForm.reset();
+          setStatus(`Uploaded "${data.fileName}" to ${data.key}.`);
+          await loadUserFiles(state.activeUser);
+          el.urlFileSelect.value = data.fileName;
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      });
+
+      el.createUrlBtn.addEventListener("click", () => {
+        createPresignedUrl(el.urlFileSelect.value);
+      });
+
+      el.urlOutput.addEventListener("focus", (e) => e.target.select());
+
+      el.copyUrlBtn.addEventListener("click", async () => {
+        if (!state.presigned?.url) return;
+        try {
+          await navigator.clipboard.writeText(state.presigned.url);
+          el.copyUrlBtn.textContent = "Copied!";
+          setTimeout(() => {
+            el.copyUrlBtn.textContent = "Copy URL";
+          }, 2000);
+        } catch {
+          setStatus("Could not copy automatically. Select and copy the URL box.", true);
+        }
+      });
+
+      el.openUrlBtn.addEventListener("click", () => {
+        if (state.presigned?.url) {
+          window.open(state.presigned.url, "_blank", "noreferrer");
+        }
+      });
+
+      el.regenUrlBtn.addEventListener("click", () => {
+        if (state.presigned?.fileName) {
+          createPresignedUrl(state.presigned.fileName);
+        }
+      });
+
+      (async () => {
+        await loadProfiles();
+        await loadUsers();
+      })();
+    </script>
+  </body>
+</html>
